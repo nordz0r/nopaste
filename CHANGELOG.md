@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 <!-- version list -->
 
+## v1.32.0 (2026-12-07)
+
+### Features
+
+- Render DigitArea scenes in paste previews
+  ([`ea38102`](https://github.com/nordz0r/nopaste/commit/ea38102c62e3a81f430183c73c38a37f3d083b25))
+
+
 ## v1.31.3 (2026-10-17)
 
 ### Bug Fixes
