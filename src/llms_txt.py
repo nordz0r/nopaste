@@ -179,6 +179,13 @@ def build_llms_txt(
         "3. WebMCP `create_paste({content: ...})` takes the same fenced Markdown and has\n"
         "   no diagram-specific argument: build the fence in the caller.\n"
         "4. Attach a title by starting the body with `# Heading`.\n"
+        "\n"
+        "A standalone DigitArea scene is valid strict JSON whose top-level object has\n"
+        "`type` equal to `SceneRoot` with `components` and `children` arrays and a\n"
+        "direct `Camera` child. Type names are case-sensitive; do not wrap the scene in\n"
+        "a Markdown fence. Opening that paste page loads the official DigitArea player\n"
+        "at `player.html?<raw URL>` and the badge switches between scene preview and\n"
+        "source; `/raw/` still returns the original text.\n"
     )
 
     body = (

@@ -64,10 +64,22 @@ def test_metrika_origins_only_when_enabled(monkeypatch):
     off = main_module.build_content_security_policy("n", allow_iv_editor_frame=False)
     assert "mc.yandex.ru" not in off
     assert "frame-ancestors 'self'" in off
+    assert "frame-src 'none'" in off
     monkeypatch.setattr(main_module.settings, "YANDEX_METRIKA_ID", "123")
     on = main_module.build_content_security_policy("n", allow_iv_editor_frame=True)
     assert "script-src 'self' 'nonce-n' https://mc.yandex.ru" in on
     assert "frame-ancestors 'self' https://instantview.telegram.org" in on
+
+
+def test_digitarea_player_frame_only_when_allowed(monkeypatch):
+    monkeypatch.setattr(main_module.settings, "YANDEX_METRIKA_ID", "")
+    base = main_module.build_content_security_policy("n", allow_iv_editor_frame=False)
+    assert "dev.digitarea.org" not in base
+    allowed = main_module.build_content_security_policy(
+        "n", allow_iv_editor_frame=False, allow_digitarea_player=True
+    )
+    assert "frame-src https://dev.digitarea.org/player.html" in allowed
+    assert "script-src 'self' 'nonce-n'" in allowed
 
 
 def test_no_third_party_or_latest_scripts_in_templates():

@@ -11,10 +11,10 @@
             <svg class="icon-svg" viewBox="0 0 24 24" style="width:16px;height:16px;"><path d="M4 18h17v-6H4v6zM4 5v6h17V5H4z"/></svg>
             <span>{{ t("paste.lines", n=lines|length) }}</span>
         </div>
-        {% if is_markdown %}
-        <button type="button" id="toggle-raw-btn" class="paste-meta-item paste-language-badge paste-language-badge-clickable" title="{{ t('paste.markdown_toggle') }}">
+        {% if is_markdown or digitarea_player_url %}
+        <button type="button" id="toggle-raw-btn" class="paste-meta-item paste-language-badge paste-language-badge-clickable" title="{% if digitarea_player_url %}{{ t('paste.scene_toggle') }}{% else %}{{ t('paste.markdown_toggle') }}{% endif %}">
             <svg class="icon-svg" viewBox="0 0 24 24" style="width:16px;height:16px;"><path d="M8.59 16.59L4 12l4.59-4.59L10 8.83 6.83 12 10 15.17l-1.41 1.42zM15.41 16.59L14 15.17 17.17 12 14 8.83l1.41-1.42L20 12l-4.59 4.59z"/></svg>
-            <span id="badge-text">Markdown</span>
+            <span id="badge-text">{% if digitarea_player_url %}{{ t('paste.scene_source') }}{% else %}Markdown{% endif %}</span>
         </button>
         {% else %}
         <div class="paste-meta-item paste-language-badge" title="{{ t('paste.syntax_title') }}">
@@ -147,6 +147,12 @@
 </div>
 
 <div id="paste-code-view" class="paste-container {% if is_markdown %}is-hidden-view{% endif %}">
+    {% if digitarea_player_url %}
+    <div id="digitarea-source-actions" class="digitarea-source-actions is-hidden-view">
+        <button type="button" id="digitarea-copy-source" class="btn btn-secondary">{{ t('paste.copy_source') }}</button>
+        <a id="digitarea-download-source" class="btn btn-secondary" href="/raw/{{ paste_id }}" download="{% if display_name %}{{ display_name }}{% else %}scene{% endif %}.json">{{ t('paste.download_source') }}</a>
+    </div>
+    {% endif %}
     <div class="paste-lines" aria-label="Paste content with line numbers">
         {% for line in lines %}
         <div class="paste-line" id="{{ line.anchor }}" data-line-anchor="{{ line.anchor }}">
@@ -157,8 +163,13 @@
     </div>
 </div>
 
-<div id="paste-markdown-view" class="paste-container markdown-view-card {% if not is_markdown %}is-hidden-view{% endif %}">
+<div id="paste-markdown-view" class="paste-container markdown-view-card {% if not is_markdown or digitarea_player_url %}is-hidden-view{% endif %}">
+    {% if digitarea_player_url %}
+    <p class="digitarea-preview-hint">{{ t('paste.scene_hint') }}</p>
+    <div id="digitarea-player-container" class="digitarea-player-container" data-player-url="{{ digitarea_player_url }}"></div>
+    {% else %}
     <div id="markdown-rendered-content" class="markdown-body"></div>
+    {% endif %}
 </div>
 
 <textarea id="paste-raw-content" class="sr-only" aria-hidden="true" readonly>{{ content }}</textarea>
@@ -177,9 +188,17 @@
 
 <script nonce="{{ request.state.csp_nonce }}">
 const i18n = {{ i18n_js|tojson }};
+const digitareaPlayerUrl = {{ (digitarea_player_url or none)|tojson }};
 const assetVersion = (window.NOPASTE && window.NOPASTE.assetVersion) || {{ asset_version|tojson }};
 // Mutable share URL used by the copy-link button (updated after slug edit).
 let shareUrl = {% if short_url %}{{ short_url|tojson }}{% else %}window.location.href{% endif %};
+
+const toggleRawBtn = document.getElementById("toggle-raw-btn");
+const badgeText = document.getElementById("badge-text");
+const pasteCodeView = document.getElementById("paste-code-view");
+const pasteMarkdownView = document.getElementById("paste-markdown-view");
+const digitareaSourceActions = document.getElementById("digitarea-source-actions");
+const sceneCopySourceBtn = document.getElementById("digitarea-copy-source");
 
 function getSelectedRangeFromHash() {
     const match = window.location.hash.match(/^#L(\d+)(?:-L?(\d+))?$/);
@@ -278,8 +297,11 @@ if (deletePasteBtn) {
 
 const rawContentField = document.getElementById("paste-raw-content");
 const copyContentBtn = document.getElementById("copy-content-btn");
-if (copyContentBtn && rawContentField) {
-    copyContentBtn.addEventListener("click", () => {
+if ((copyContentBtn || sceneCopySourceBtn) && rawContentField) {
+    copyContentBtn && copyContentBtn.addEventListener("click", () => {
+        copyToClipboard(rawContentField.value, i18n["toast.content_copied"] || "Content copied!");
+    });
+    sceneCopySourceBtn && sceneCopySourceBtn.addEventListener("click", () => {
         copyToClipboard(rawContentField.value, i18n["toast.content_copied"] || "Content copied!");
     });
 }
@@ -440,9 +462,63 @@ if (shortUrlLink && shortUrlEditWrap && shortUrlSlug) {
     });
 }
 
-
 // Markdown & Mermaid rendering engine — libraries are loaded on demand.
 let markdownRendered = false;
+let markdownRenderPromise = null;
+
+function showDigitAreaPreview() {
+    const container = document.getElementById("digitarea-player-container");
+    if (!container || !digitareaPlayerUrl || container.querySelector("iframe")) return;
+    const frame = document.createElement("iframe");
+    frame.src = digitareaPlayerUrl;
+    frame.title = i18n["paste.scene_player_label"] || "Interactive 3D scene preview";
+    frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
+    frame.setAttribute("credentialless", "");
+    frame.referrerPolicy = "no-referrer";
+    frame.setAttribute("allow", "fullscreen");
+    container.replaceChildren(frame);
+}
+
+function stopDigitAreaPreview() {
+    const container = document.getElementById("digitarea-player-container");
+    const frame = container && container.querySelector("iframe");
+    if (!frame) return;
+    frame.src = "about:blank";
+    frame.remove();
+}
+
+function isLineAnchor() {
+    return /^#L\d+(?:-L?\d+)?$/.test(window.location.hash);
+}
+
+function showPasteSource() {
+    pasteMarkdownView.classList.add("is-hidden-view");
+    pasteCodeView.classList.remove("is-hidden-view");
+    if (digitareaPlayerUrl) {
+        stopDigitAreaPreview();
+        if (digitareaSourceActions) digitareaSourceActions.classList.remove("is-hidden-view");
+    }
+    if (badgeText) badgeText.textContent = digitareaPlayerUrl
+        ? (i18n["paste.scene_source"] || "Source")
+        : "Markdown (Raw)";
+}
+
+function showPastePreview() {
+    pasteMarkdownView.classList.remove("is-hidden-view");
+    pasteCodeView.classList.add("is-hidden-view");
+    if (digitareaPlayerUrl) {
+        if (digitareaSourceActions) digitareaSourceActions.classList.add("is-hidden-view");
+        showDigitAreaPreview();
+        if (badgeText) badgeText.textContent = i18n["paste.scene_preview"] || "Preview";
+        return;
+    }
+    if (badgeText) badgeText.textContent = "Markdown";
+    if (!markdownRendered && !markdownRenderPromise) {
+        markdownRenderPromise = renderMarkdownAndMermaid().then(() => { markdownRendered = true; }).finally(() => {
+            markdownRenderPromise = null;
+        });
+    }
+}
 
 function pasteNeedsMermaid(rawContent) {
     return /(^|\n)\s*```\s*mermaid\b/i.test(rawContent);
@@ -627,33 +703,20 @@ function observeThemeForDiagrams(rerender) {
     }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 }
 
-const toggleRawBtn = document.getElementById("toggle-raw-btn");
-const badgeText = document.getElementById("badge-text");
-const pasteCodeView = document.getElementById("paste-code-view");
-const pasteMarkdownView = document.getElementById("paste-markdown-view");
-
 if (toggleRawBtn) {
     toggleRawBtn.addEventListener("click", () => {
-        const isMarkdownHidden = pasteMarkdownView.classList.contains("is-hidden-view");
-        if (isMarkdownHidden) {
-            pasteMarkdownView.classList.remove("is-hidden-view");
-            pasteCodeView.classList.add("is-hidden-view");
-            if (badgeText) badgeText.textContent = "Markdown";
-            if (!markdownRendered) {
-                renderMarkdownAndMermaid().then(() => { markdownRendered = true; });
-            }
-        } else {
-            pasteMarkdownView.classList.add("is-hidden-view");
-            pasteCodeView.classList.remove("is-hidden-view");
-            if (badgeText) badgeText.textContent = "Markdown (Raw)";
-        }
+        const showingPreview = !pasteMarkdownView.classList.contains("is-hidden-view");
+        if (showingPreview) showPasteSource();
+        else showPastePreview();
     });
 }
 
 window.addEventListener("DOMContentLoaded", () => {
     updateActiveLine();
-    if (pasteMarkdownView && !pasteMarkdownView.classList.contains("is-hidden-view")) {
-        renderMarkdownAndMermaid().then(() => { markdownRendered = true; });
+    if (digitareaPlayerUrl) {
+        if (!isLineAnchor()) showPastePreview();
+    } else if (pasteMarkdownView && !pasteMarkdownView.classList.contains("is-hidden-view")) {
+        showPastePreview();
     }
 });
 window.addEventListener("hashchange", updateActiveLine);

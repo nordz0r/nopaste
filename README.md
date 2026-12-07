@@ -120,6 +120,10 @@ curl -fsSL "http://localhost:8000/raw/<paste_id>"
 | Эксплуатация | `/health/live`, `/health/ready`, rate limit в памяти, allowlist для docs |
 
 
+### DigitArea
+
+Отдельная сцена [DigitArea](https://dev.digitarea.org/) — валидный JSON-объект без Markdown-обёрток: `type` = `SceneRoot` (регистр важен), массивы `components` и `children`, прямой дочерний `Camera`. Откройте пасту: загрузится официальный WebGL-плеер с `player.html?<raw-URL>` этой пасты. Бейдж переключает «Сцена (просмотр)» / «Сцена (исходный текст)», `/raw/<id>` по-прежнему отдаёт исходный JSON.
+
 ## Диаграммы
 
 Markdown-пасты умеют рисовать два вида диаграмм: анимированные схемы [PR Lens](https://github.com/coldteadotai/pr-lens) и [Mermaid](https://mermaid.js.org/). Обе рисуются в браузере, следуют светлой/тёмной теме сайта и перерисовываются при её переключении.

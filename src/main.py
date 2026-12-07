@@ -24,6 +24,7 @@ from database import Database, create_database_from_settings
 from highlighting import (
     build_highlighted_paste,
     extract_markdown_title,
+    is_digitarea_scene,
     markdown_to_plain_text,
     normalize_newlines,
     render_markdown_for_instant_view,
@@ -111,6 +112,8 @@ BRAND_PREVIEW_IMAGE_TYPE = "image/png"
 APP_VERSION_ENV_VAR = "APP_VERSION"
 DEFAULT_COOKIE_SECRET = "local-development-cookie-secret"
 INSTANT_VIEW_EDITOR_HOST = "instantview.telegram.org"
+DIGITAREA_ORIGIN = "https://dev.digitarea.org"
+DIGITAREA_PLAYER = f"{DIGITAREA_ORIGIN}/player.html"
 
 BASE_DIR = Path(__file__).parent
 PROJECT_ROOT = BASE_DIR.parent
@@ -404,7 +407,9 @@ YANDEX_METRIKA_ORIGINS = [f"https://{h}" for h in _YANDEX_METRIKA_HOSTS] + [
 YANDEX_METRIKA_WSS_ORIGINS = [f"wss://{h}" for h in _YANDEX_METRIKA_HOSTS]
 
 
-def build_content_security_policy(nonce: str, *, allow_iv_editor_frame: bool) -> str:
+def build_content_security_policy(
+    nonce: str, *, allow_iv_editor_frame: bool, allow_digitarea_player: bool = False
+) -> str:
     """CSP for HTML pages. Inline scripts run only with the per-request nonce.
 
     Styles keep 'unsafe-inline' (template style attributes, Mermaid SVG styles).
@@ -413,13 +418,15 @@ def build_content_security_policy(nonce: str, *, allow_iv_editor_frame: bool) ->
     script_src = ["'self'", f"'nonce-{nonce}'"]
     img_src = ["'self'", "data:", "blob:"]
     connect_src = ["'self'"]
-    frame_src = ["'none'"]
+    frame_src = []
     if (settings.YANDEX_METRIKA_ID or "").strip():
         script_src += YANDEX_METRIKA_ORIGINS
         img_src += YANDEX_METRIKA_ORIGINS
         connect_src += YANDEX_METRIKA_ORIGINS + YANDEX_METRIKA_WSS_ORIGINS
         # blob: frames are created by Metrika/Webvisor scripts only.
         frame_src = ["blob:", *YANDEX_METRIKA_ORIGINS]
+    if allow_digitarea_player:
+        frame_src.append(DIGITAREA_PLAYER)
     frame_ancestors = ["'self'"]
     if allow_iv_editor_frame:
         frame_ancestors.append("https://instantview.telegram.org")
@@ -430,7 +437,7 @@ def build_content_security_policy(nonce: str, *, allow_iv_editor_frame: bool) ->
         "img-src": img_src,
         "font-src": ["'self'"],
         "connect-src": connect_src,
-        "frame-src": frame_src,
+        "frame-src": frame_src or ["'none'"],
         "worker-src": ["'self'"],
         "object-src": ["'none'"],
         "base-uri": ["'none'"],
@@ -486,6 +493,9 @@ async def add_security_headers(request: Request, call_next):
                 request.state.csp_nonce,
                 allow_iv_editor_frame=is_paste_page
                 and is_instant_view_editor_request(request),
+                allow_digitarea_player=getattr(
+                    request.state, "allow_digitarea_player", False
+                ),
             ),
         )
     return response
@@ -1022,6 +1032,11 @@ async def get_paste(request: Request, paste_id: str):
     template_name = (
         "paste_preview.html" if is_telegram_preview_request(request) else "paste.html"
     )
+    digitarea_player_url = None
+    if highlighted_paste.is_digitarea and template_name == "paste.html":
+        request.state.allow_digitarea_player = True
+        raw_url = build_absolute_app_url(request, f"/raw/{paste_id}")
+        digitarea_player_url = f"{DIGITAREA_PLAYER}?{raw_url}"
     page_meta = build_page_meta(
         request,
         title=f"Nopaste — {display_name}",
@@ -1050,6 +1065,7 @@ async def get_paste(request: Request, paste_id: str):
             lines=highlighted_paste.lines,
             highlighted_language=highlighted_paste.language,
             is_markdown=highlighted_paste.is_markdown,
+            digitarea_player_url=digitarea_player_url,
             instant_view_markdown=instant_view_markdown,
             instant_view_title=instant_view_title,
             short_url=short_url,
@@ -1244,10 +1260,12 @@ async def get_raw_paste(request: Request, paste_id: str):
             detail=i18n_t("errors.paste_not_found", lang),
         )
     logger.info("Retrieved raw paste: id=%s", paste_id)
-    return PlainTextResponse(
-        content=paste["content"],
-        headers={"X-Content-Type-Options": "nosniff"},
-    )
+    headers = {"X-Content-Type-Options": "nosniff", "Vary": "Origin"}
+    if request.headers.get("origin") == DIGITAREA_ORIGIN and is_digitarea_scene(
+        paste["content"]
+    ):
+        headers["Access-Control-Allow-Origin"] = DIGITAREA_ORIGIN
+    return PlainTextResponse(content=paste["content"], headers=headers)
 
 
 @app.get(

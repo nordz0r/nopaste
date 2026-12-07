@@ -37,6 +37,7 @@ class HighlightedPaste:
     language: str
     lines: list[dict[str, int | str]]
     is_markdown: bool = False
+    is_digitarea: bool = False
 
 
 def normalize_newlines(content: str) -> str:
@@ -398,6 +399,44 @@ MARKDOWN_INLINE_TOKEN = re.compile(
 )
 
 
+def _is_digitarea_scene_value(value: object) -> bool:
+    """Return whether a parsed JSON value has DigitArea's minimal scene shape."""
+    return (
+        isinstance(value, dict)
+        and value.get("type") == "SceneRoot"
+        and isinstance(value.get("components"), list)
+        and isinstance(value.get("children"), list)
+        and any(
+            isinstance(child, dict) and child.get("type") == "Camera"
+            for child in value["children"]
+        )
+    )
+
+
+def is_digitarea_scene(content: str) -> bool:
+    """Return whether strict JSON text has DigitArea's minimal scene shape."""
+    trimmed = content.strip()
+    parsed = _load_strict_json(trimmed) if _is_json_envelope(trimmed) else _INVALID_JSON
+    return _is_digitarea_scene_value(parsed)
+
+
+def _reject_json_constant(value: str) -> None:
+    raise ValueError(f"Invalid JSON constant: {value}")
+
+
+_INVALID_JSON = object()
+
+
+def _load_strict_json(content: str) -> object:
+    try:
+        return json.loads(content, parse_constant=_reject_json_constant)
+    except (json.JSONDecodeError, TypeError, ValueError):
+        return _INVALID_JSON
+
+
+_UNPARSED_JSON = object()
+
+
 def _non_empty_lines(content: str) -> list[str]:
     return [line for line in content.splitlines() if line.strip()]
 
@@ -559,17 +598,17 @@ def is_markdown_content(content: str, language: str) -> bool:
     return False
 
 
-def guess_paste_lexer(content: str) -> Lexer:
+def guess_paste_lexer(content: str, *, parsed_json: object = _UNPARSED_JSON) -> Lexer:
     trimmed = content.strip()
     if not trimmed:
         return TextLexer()
 
     if _is_json_envelope(trimmed):
-        try:
-            json.loads(trimmed)
+        value = (
+            _load_strict_json(trimmed) if parsed_json is _UNPARSED_JSON else parsed_json
+        )
+        if value is not _INVALID_JSON:
             return JsonLexer()
-        except (json.JSONDecodeError, TypeError, ValueError):
-            pass
 
     # Prefer YAML before Pygments: document markers like "---" are often labeled Diff.
     if looks_like_yaml(trimmed):
@@ -618,9 +657,11 @@ def build_line_records(highlighted_lines: list[str]) -> list[dict[str, int | str
 
 def build_highlighted_paste(content: str) -> HighlightedPaste:
     normalized_content = normalize_newlines(content)
-    lexer = guess_paste_lexer(normalized_content)
+    trimmed = normalized_content.strip()
+    parsed_json = _load_strict_json(trimmed) if _is_json_envelope(trimmed) else None
+    is_digitarea = _is_digitarea_scene_value(parsed_json)
+    lexer = guess_paste_lexer(normalized_content, parsed_json=parsed_json)
     language = get_lexer_display_name(lexer)
-
     is_md = is_markdown_content(normalized_content, language)
     if is_md:
         language = "Markdown"
@@ -638,4 +679,5 @@ def build_highlighted_paste(content: str) -> HighlightedPaste:
         language=language,
         lines=build_line_records(highlighted_lines),
         is_markdown=is_md,
+        is_digitarea=is_digitarea,
     )

@@ -120,6 +120,10 @@ Images:
 | Ops | `/health/live`, `/health/ready`, in-memory rate limit, docs allowlist |
 
 
+### DigitArea
+
+A standalone [DigitArea](https://dev.digitarea.org/) scene is a valid JSON object without Markdown fences: `type` = `SceneRoot` (case-sensitive), `components` and `children` arrays, and a direct `Camera` child. Open the paste: the official WebGL player loads with the paste's `player.html?<raw-URL>`. The badge toggles Scene (Preview) / Scene (Source), and `/raw/<id>` still returns the original JSON.
+
 ## Diagrams
 
 Markdown pastes render two kinds of diagrams: animated [PR Lens](https://github.com/coldteadotai/pr-lens) graphs and [Mermaid](https://mermaid.js.org/). Both render in the browser, follow the site's light/dark theme and re-render when it changes.
