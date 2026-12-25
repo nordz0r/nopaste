@@ -739,7 +739,8 @@ body.modal-open {
 
 textarea {
     width: 100%;
-    min-height: clamp(560px, calc(100vh - 260px), 760px);
+    min-height: clamp(200px, calc(100vh - 260px), 760px);
+    min-height: clamp(200px, calc(100dvh - 260px), 760px);
     padding: var(--space-4);
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
@@ -758,6 +759,12 @@ textarea {
 
 textarea:focus {
     border-color: var(--accent);
+}
+
+textarea:focus-visible,
+.btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
 }
 
 textarea::placeholder {
