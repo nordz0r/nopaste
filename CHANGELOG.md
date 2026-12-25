@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 <!-- version list -->
 
+## v1.32.1 (2026-12-25)
+
+### Bug Fixes
+
+- **ui**: Keep editor submit button in viewport on short screens
+  ([#29](https://github.com/nordz0r/nopaste/pull/29),
+  [`4abfce3`](https://github.com/nordz0r/nopaste/commit/4abfce310ff268a1c8c1c344302ec8762237a626))
+
+
 ## v1.32.0 (2026-12-07)
 
 ### Features
